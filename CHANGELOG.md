@@ -19,6 +19,8 @@ both a state of the plugin and the artifact on the registry.
 
 ## [Unreleased]
 
+## [0.21.8] - 2026-12-07
+
 ### Fixed
 
 - Every route answered 403 on DSH 0.2.3 and later, so the panel said 「没法确认请求来自哪里」 and
