@@ -17,11 +17,11 @@
  *
  * From 0.2.3 the host asks that question before it dispatches the route, and only then
  * hands the handler the admitted `Peer` (`auth` on the route says who may reach it). On
- * that line `admit` is not callable from a plugin: it reads `connection.authentication`
- * from a context that did not inject it, so the call throws and an unconditional guard
- * answers 403 to every request. The two generations are told apart by the third handler
- * argument, which only the newer carrier passes, and which it never passes to a route it
- * refused.
+ * that line `admit` cannot be called from this plugin: it reads
+ * `connection.authentication` from a context whose `inject` never declared that service,
+ * so the call throws and an unconditional guard answers 403 to every request. The two
+ * generations are told apart by the third handler argument, which only the newer carrier
+ * passes, and which it never passes to a route it refused.
  *
  * Every route goes through one of the two, reads included. Audio and subtitles are the
  * reader's files, and "only writes need a login" would mean a hostile page could read the
@@ -53,6 +53,8 @@ function refuse(res: ServerResponse, status: number, text: string): void {
  * @param res - the response, written only on refusal.
  * @param admitted - the `Peer` the newer carrier passes after it admitted the route; only
  *   its presence is read. Absent on 0.2.2 and earlier, where nobody checked before us.
+ *   `null` is not an admission: the carrier either hands over a live Peer or a request
+ *   that reaches here was never authorized, and the closed path is the safe one.
  * @returns true when the handler may run.
  */
 export function admitRequest(
@@ -63,7 +65,7 @@ export function admitRequest(
 ): boolean {
   // The carrier already admitted this request before dispatch; asking again is what the
   // 0.2.3 line refuses to answer (see the header).
-  if (admitted !== undefined) return true
+  if (admitted !== undefined && admitted !== null) return true
 
   let connection: unknown
   try {

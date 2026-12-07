@@ -4,9 +4,9 @@
 
 这份文档列出 LinguaLab 服务端提供的 HTTP 路由，以及每条路由返回什么。修改路由或核对服务端与页面的接口约定时读它。
 
-每一条路由，包括只读的，都只响应宿主放行的请求（`Host` 是回环地址、`Origin` 匹配、会话 cookie 带有效签名），否则回 `401` 或 `403`；部署环境里没有 connection 服务时一律回 `403`。
+每一条路由，包括只读的，都只响应宿主放行的请求（`Host` 是回环地址、`Origin` 匹配、部署认可的凭据），否则回 `401` 或 `403`。0.2.2 及更早，部署里没有 connection 服务时由守卫自己一律回 `403`；0.2.3 起由载体在 handler 之前拒绝，没有注册任何鉴权者时回 `503`。
 
-放行由哪一侧做，按宿主版本分两种。0.2.3 起路由声明 `auth: 'required'`，载体在把请求交给 handler 之前就验完，并把放行的 `Peer` 一起交过去；在那里调 `connection.admit` 会抛错，所以 handler 直接听载体的判断。0.2.2 及更早没有路由级放行，handler 自己调 `connection.admit`。两种都在 `src/host/shared/http/guard.ts` 里。
+放行由哪一侧做，按宿主版本分两种。0.2.3 起路由声明 `auth: 'required'`，载体在把请求交给 handler 之前就验完，并把放行的 `Peer` 一起交过去；在本插件的上下文里调 `connection.admit` 会抛错，所以 handler 直接听载体的判断。0.2.2 及更早没有路由级放行，handler 自己调 `connection.admit`。两种都在 `src/host/shared/http/guard.ts` 里。
 
 | 路由 | 类型 | 返回什么 |
 |---|---|---|

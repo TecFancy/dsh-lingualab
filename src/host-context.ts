@@ -19,14 +19,18 @@ export type WebRouteKind = 'exact' | 'prefix'
  * credential requirement, `deny` refuses without dispatch. The 0.2.2 carrier has no such
  * field: its routes are reachable by anything that can open the socket, which is why the
  * handler does the admission itself there.
+ *
+ * This is the subset the plugin writes; the host's own type is these three strings or a
+ * synchronous selector over the request facts, and this plugin only ever declares `required`.
  */
 export type WebRouteAuth = 'required' | 'anonymous' | 'deny'
 
 /**
  * One named HTTP route. Duplicate `(kind, path)` pairs are a composition error.
  *
- * The handler's third argument is the `Peer` the newer carrier hands over after it
- * admitted the route, and is absent on 0.2.2 and earlier.
+ * The handler's third argument is the admitted Peer the newer carrier hands over — named
+ * `PeerScope` in the host's own types, kept opaque here because this plugin reads nothing
+ * off it. It is absent on 0.2.2 and earlier.
  */
 export interface WebRoute {
   readonly kind: WebRouteKind

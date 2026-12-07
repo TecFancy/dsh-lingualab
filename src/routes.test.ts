@@ -26,6 +26,8 @@ interface Harness {
   setVerdict: (verdict: Verdict) => void
   /** The headers the connection service last looked at. */
   lastHeaders: () => IncomingMessage['headers'] | null
+  /** What `apply` registered, so the tests can read each route's declared policy. */
+  routes: () => readonly WebRoute[]
   close: () => Promise<void>
 }
 
@@ -69,15 +71,38 @@ async function start(withConnection = true, carrier: Carrier = 'legacy'): Promis
   const find = (path: string): WebRoute | undefined =>
     routes.find((route) => route.path === path || (route.kind === 'prefix' && path.startsWith(route.path)))
 
-  const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const path = (req.url ?? '').split('?')[0] ?? ''
-    const route = find(path)
-    if (route === undefined) {
-      res.writeHead(404).end()
-      return
-    }
-    void Promise.resolve(carrier === 'modern' ? route.handler(req, res, { principal: { kind: 'owner' } }) : route.handler(req, res))
-  })
+  /**
+   * The carrier's route admission, as the 0.2.3 host performs it before dispatch: the
+   * policy decides first (a missing one defaults to `required`), and only an admitting
+   * policy hands the handler a Peer.
+   */
+  const admitRoute = (route: WebRoute): { peer?: unknown } | { rejection: number } => {
+    const policy = route.auth ?? 'required'
+    if (policy === 'deny') return { rejection: 403 }
+    if (policy === 'anonymous') return {}
+    return verdict === 'allow' ? { peer: { principal: { kind: 'owner' } } } : { rejection: verdict }
+  }
+
+  const server: Server = createServer(
+    (req: IncomingMessage, res: ServerResponse) => {
+      const path = (req.url ?? '').split('?')[0] ?? ''
+      const route = find(path)
+      if (route === undefined) {
+        res.writeHead(404).end()
+        return
+      }
+      if (carrier === 'legacy') {
+        void Promise.resolve(route.handler(req, res))
+        return
+      }
+      const admission = admitRoute(route)
+      if ('rejection' in admission) {
+        res.writeHead(admission.rejection, { 'cache-control': 'no-store' }).end()
+        return
+      }
+      void Promise.resolve(route.handler(req, res, admission.peer))
+    },
+  )
   const port = await listenForFetch(server)
 
   return {
@@ -85,6 +110,7 @@ async function start(withConnection = true, carrier: Carrier = 'legacy'): Promis
     root,
     setVerdict: (next) => void (verdict = next),
     lastHeaders: () => seen,
+    routes: () => routes,
     close: async () => {
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -240,6 +266,27 @@ describe('the access check, in front of every route', () => {
     const write = await post(importUrl(), 'DATA')
     expect(write.status).toBe(200)
     expect(existsSync(join(harness.root, 'E1', 'a.mp3'))).toBe(true)
+  })
+
+  it('declares every route as required, rather than leaning on the carrier default', async () => {
+    await harness.close()
+    harness = await start(true, 'modern')
+    const declared = harness.routes()
+    expect(declared.length).toBeGreaterThan(0)
+    for (const route of declared) expect(route.auth, `${route.kind} ${route.path}`).toBe('required')
+  })
+
+  it('never runs a handler the 0.2.3 carrier refused, including the import write', async () => {
+    // A faithful carrier refuses before dispatch: no Peer, no handler, no file. Without this
+    // the admission test above would still pass if the guard silently accepted everything.
+    await harness.close()
+    harness = await start(true, 'modern')
+    harness.setVerdict(403)
+    const read = await fetch(`${harness.base}/lingualab/library`)
+    expect(read.status).toBe(403)
+    const write = await post(importUrl(), 'DATA')
+    expect(write.status).toBe(403)
+    expect(existsSync(join(harness.root, 'E1'))).toBe(false)
   })
 })
 

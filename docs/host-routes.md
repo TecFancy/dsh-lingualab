@@ -4,9 +4,9 @@ English | [简体中文](host-routes.zh.md)
 
 This document lists the HTTP routes exposed by the LinguaLab host and what each one answers. Read it when changing a route or checking the contract between the host and the page.
 
-Every route, reads included, is answered only for a request the host admits (a loopback `Host`, a matching `Origin`, the signed session cookie): 401 or 403 otherwise, and 403 when the deployment has no connection service.
+Every route, reads included, is answered only for a request the host admits (a loopback `Host`, a matching `Origin`, the credential the deployment accepts): 401 or 403 otherwise. On 0.2.2 and earlier a deployment with no connection service refuses everything with 403 from the guard itself; from 0.2.3 the carrier refuses a request no authenticator will approve — 503 when none is registered — before the handler runs.
 
-Which side performs that admission depends on the host generation. From 0.2.3 a route declares `auth: 'required'`, and the carrier verifies the request before it dispatches the handler, which receives the admitted `Peer`; asking `connection.admit` there throws, so the handler takes the carrier's decision instead. On 0.2.2 and earlier there is no route-level admission, and the handler calls `connection.admit` itself. Both live in `src/host/shared/http/guard.ts`.
+Which side performs that admission depends on the host generation. From 0.2.3 a route declares `auth: 'required'`, and the carrier verifies the request before it dispatches the handler, which receives the admitted `Peer`; asking `connection.admit` from this plugin's context throws, so the handler takes the carrier's decision instead. On 0.2.2 and earlier there is no route-level admission, and the handler calls `connection.admit` itself. Both live in `src/host/shared/http/guard.ts`.
 
 | Route | Kind | What it answers |
 |---|---|---|

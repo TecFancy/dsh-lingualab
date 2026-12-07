@@ -123,6 +123,13 @@ describe('admitRequest', () => {
     admitRequest(ctx, request(), fakeResponse().res, {})
     expect(asked).toBe(0)
   })
+
+  it('does not read a null admission as a Peer: it falls back to the closed path', () => {
+    const answer = fakeResponse()
+    const ctx = contextWith({ admit: () => ({ rejection: 401 }) })
+    expect(admitRequest(ctx, request(), answer.res, null)).toBe(false)
+    expect(answer.status()).toBe(401)
+  })
 })
 
 describe('guarded', () => {
