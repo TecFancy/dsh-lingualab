@@ -15,8 +15,16 @@
  * answers both is the host's own: `connection.admit`, which applies the `Host` and
  * `Origin` rules and the session cookie, and answers with the rejection status.
  *
- * Every route goes through it, reads included. Audio and subtitles are the reader's
- * files, and "only writes need a login" would mean a hostile page could read the
+ * From 0.2.3 the host asks that question before it dispatches the route, and only then
+ * hands the handler the admitted `Peer` (`auth` on the route says who may reach it). On
+ * that line `admit` is not callable from a plugin: it reads `connection.authentication`
+ * from a context that did not inject it, so the call throws and an unconditional guard
+ * answers 403 to every request. The two generations are told apart by the third handler
+ * argument, which only the newer carrier passes, and which it never passes to a route it
+ * refused.
+ *
+ * Every route goes through one of the two, reads included. Audio and subtitles are the
+ * reader's files, and "only writes need a login" would mean a hostile page could read the
  * library's contents by rebinding.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -43,9 +51,20 @@ function refuse(res: ServerResponse, status: number, text: string): void {
  * @param ctx - the host context; the connection service is read through `ctx.get`.
  * @param req - the request, read for its headers only.
  * @param res - the response, written only on refusal.
+ * @param admitted - the `Peer` the newer carrier passes after it admitted the route; only
+ *   its presence is read. Absent on 0.2.2 and earlier, where nobody checked before us.
  * @returns true when the handler may run.
  */
-export function admitRequest(ctx: HostContext, req: IncomingMessage, res: ServerResponse): boolean {
+export function admitRequest(
+  ctx: HostContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+  admitted?: unknown,
+): boolean {
+  // The carrier already admitted this request before dispatch; asking again is what the
+  // 0.2.3 line refuses to answer (see the header).
+  if (admitted !== undefined) return true
+
   let connection: unknown
   try {
     connection = ctx.get?.('connection')
@@ -82,6 +101,10 @@ export function admitRequest(ctx: HostContext, req: IncomingMessage, res: Server
  * the decision stays a pure function that answers "may this request proceed", and the reporting can
  * only ever fire for a request that was actually let through. The hook does its own swallowing, but
  * the extra `try` means a broken one cannot turn an admitted request into a failed route.
+ *
+ * The route declares `auth: 'required'`, which is what makes the newer carrier verify the request
+ * and pass the `Peer` at all; the 0.2.2 carrier does not know the field and ignores it, and the
+ * same admission is then done in the handler.
  * @param ctx - the host context.
  * @param route - the route to protect.
  * @param onAdmitted - called once for every admitted request, before the handler; it must return
@@ -91,14 +114,15 @@ export function admitRequest(ctx: HostContext, req: IncomingMessage, res: Server
 export function guarded(ctx: HostContext, route: WebRoute, onAdmitted?: () => void): WebRoute {
   return {
     ...route,
-    handler: (req, res) => {
-      if (!admitRequest(ctx, req, res)) return
+    auth: 'required',
+    handler: (req, res, admitted) => {
+      if (!admitRequest(ctx, req, res, admitted)) return
       try {
         onAdmitted?.()
       } catch {
         // Reporting is best effort; the admitted request still runs.
       }
-      return route.handler(req, res)
+      return route.handler(req, res, admitted)
     },
   }
 }

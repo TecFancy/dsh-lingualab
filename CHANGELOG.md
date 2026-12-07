@@ -19,6 +19,15 @@ both a state of the plugin and the artifact on the registry.
 
 ## [Unreleased]
 
+### Fixed
+
+- Every route answered 403 on DSH 0.2.3 and later, so the panel said 「没法确认请求来自哪里」 and
+  showed no library. Those hosts admit a route themselves before dispatch and hand the handler the
+  admitted `Peer`, and `connection.admit` is not callable from a plugin there (it reads an injected
+  sub-service the guard never declared): the guard's own check threw, and the route reported the
+  request as untrusted. Routes now declare `auth: 'required'` and take the carrier's decision when it
+  passes a `Peer`, keeping `admit` for 0.2.2 and earlier, which has no route-level admission.
+
 ## [0.21.7] - 2026-11-18
 
 ### Added

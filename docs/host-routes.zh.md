@@ -6,6 +6,8 @@
 
 每一条路由，包括只读的，都只响应宿主放行的请求（`Host` 是回环地址、`Origin` 匹配、会话 cookie 带有效签名），否则回 `401` 或 `403`；部署环境里没有 connection 服务时一律回 `403`。
 
+放行由哪一侧做，按宿主版本分两种。0.2.3 起路由声明 `auth: 'required'`，载体在把请求交给 handler 之前就验完，并把放行的 `Peer` 一起交过去；在那里调 `connection.admit` 会抛错，所以 handler 直接听载体的判断。0.2.2 及更早没有路由级放行，handler 自己调 `connection.admit`。两种都在 `src/host/shared/http/guard.ts` 里。
+
 | 路由 | 类型 | 返回什么 |
 |---|---|---|
 | `GET /lingualab/library` | exact | 每个剧集文件夹与散落在根目录的音频、当前打开的剧集，以及笔记记了多少 |

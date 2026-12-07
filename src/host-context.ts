@@ -12,11 +12,28 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 /** Route match kind: `exact` wins over any `prefix`, longest prefix wins after that. */
 export type WebRouteKind = 'exact' | 'prefix'
 
-/** One named HTTP route. Duplicate `(kind, path)` pairs are a composition error. */
+/**
+ * Who may reach a route, as the 0.2.3 carrier reads it.
+ *
+ * `required` (the carrier's default) needs a live admitted `Peer`, `anonymous` drops the
+ * credential requirement, `deny` refuses without dispatch. The 0.2.2 carrier has no such
+ * field: its routes are reachable by anything that can open the socket, which is why the
+ * handler does the admission itself there.
+ */
+export type WebRouteAuth = 'required' | 'anonymous' | 'deny'
+
+/**
+ * One named HTTP route. Duplicate `(kind, path)` pairs are a composition error.
+ *
+ * The handler's third argument is the `Peer` the newer carrier hands over after it
+ * admitted the route, and is absent on 0.2.2 and earlier.
+ */
 export interface WebRoute {
   readonly kind: WebRouteKind
   readonly path: string
-  readonly handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+  /** Read by the 0.2.3 carrier before dispatch; ignored by 0.2.2, which passes no Peer. */
+  readonly auth?: WebRouteAuth
+  readonly handler: (req: IncomingMessage, res: ServerResponse, admitted?: unknown) => void | Promise<void>
 }
 
 /** The browser HTTP carrier. */

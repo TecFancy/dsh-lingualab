@@ -6,6 +6,8 @@ This document lists the HTTP routes exposed by the LinguaLab host and what each 
 
 Every route, reads included, is answered only for a request the host admits (a loopback `Host`, a matching `Origin`, the signed session cookie): 401 or 403 otherwise, and 403 when the deployment has no connection service.
 
+Which side performs that admission depends on the host generation. From 0.2.3 a route declares `auth: 'required'`, and the carrier verifies the request before it dispatches the handler, which receives the admitted `Peer`; asking `connection.admit` there throws, so the handler takes the carrier's decision instead. On 0.2.2 and earlier there is no route-level admission, and the handler calls `connection.admit` itself. Both live in `src/host/shared/http/guard.ts`.
+
 | Route | Kind | What it answers |
 |---|---|---|
 | `GET /lingualab/library` | exact | Every episode folder and loose audio file, the open episode, and how much has been noted |

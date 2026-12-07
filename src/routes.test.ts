@@ -29,8 +29,11 @@ interface Harness {
   close: () => Promise<void>
 }
 
+/** Which carrier the harness emulates: 0.2.2 checks nothing before dispatch; 0.2.3 does and passes a Peer. */
+type Carrier = 'legacy' | 'modern'
+
 /** Mount the plugin on a real server. `connection` is omitted when `withConnection` is false. */
-async function start(withConnection = true): Promise<Harness> {
+async function start(withConnection = true, carrier: Carrier = 'legacy'): Promise<Harness> {
   const root = join(makeTempDir('lingualab-routes-'), 'media')
   const routes: WebRoute[] = []
   let verdict: Verdict = 'allow'
@@ -42,7 +45,11 @@ async function start(withConnection = true): Promise<Harness> {
     get: (name: string) =>
       name === 'connection' && withConnection
         ? {
+            // The 0.2.3 carrier's `admit` is not callable from a plugin: it reads an injected
+            // sub-service this guard never declared, so the call throws. The harness throws for
+            // real, so a handler that still called it would answer 403.
             admit: (request: { headers: IncomingMessage['headers'] }) => {
+              if (carrier === 'modern') throw new Error('cannot get property "connection.authentication" without inject')
               seen = request.headers
               return verdict === 'allow' ? { peer: {} } : { rejection: verdict }
             },
@@ -69,7 +76,7 @@ async function start(withConnection = true): Promise<Harness> {
       res.writeHead(404).end()
       return
     }
-    void Promise.resolve(route.handler(req, res))
+    void Promise.resolve(carrier === 'modern' ? route.handler(req, res, { principal: { kind: 'owner' } }) : route.handler(req, res))
   })
   const port = await listenForFetch(server)
 
@@ -221,6 +228,18 @@ describe('the access check, in front of every route', () => {
     expect(read.status).toBe(403)
     expect(write.status).toBe(403)
     expect(existsSync(join(harness.root, 'E1'))).toBe(false)
+  })
+
+  it('answers through the admission the 0.2.3 carrier already did, without asking admit', async () => {
+    // The regression this pins: on 0.2.3 the host admits the route and passes the Peer, and
+    // `connection.admit` throws there. A guard that called it answered 403 to every route.
+    await harness.close()
+    harness = await start(true, 'modern')
+    const read = await fetch(`${harness.base}/lingualab/library`)
+    expect(read.status).toBe(200)
+    const write = await post(importUrl(), 'DATA')
+    expect(write.status).toBe(200)
+    expect(existsSync(join(harness.root, 'E1', 'a.mp3'))).toBe(true)
   })
 })
 

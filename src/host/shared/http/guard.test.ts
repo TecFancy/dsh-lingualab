@@ -99,6 +99,30 @@ describe('admitRequest', () => {
     expect(admitRequest(ctx, request(), answer.res)).toBe(false)
     expect(answer.status()).toBe(403)
   })
+
+  it('takes the newer carrier at its word: a Peer means the route was already admitted', () => {
+    const answer = fakeResponse()
+    // On 0.2.3 this is what the call does, so a guard that made it answered 403 to everything.
+    const ctx = contextWith({
+      admit: () => {
+        throw new Error('cannot get property "connection.authentication" without inject')
+      },
+    })
+    expect(admitRequest(ctx, request(), answer.res, { principal: {} })).toBe(true)
+    expect(answer.status()).toBeNull()
+  })
+
+  it('does not ask the connection service when the carrier admitted the route', () => {
+    let asked = 0
+    const ctx = contextWith({
+      admit: () => {
+        asked += 1
+        return { peer: {} }
+      },
+    })
+    admitRequest(ctx, request(), fakeResponse().res, {})
+    expect(asked).toBe(0)
+  })
 })
 
 describe('guarded', () => {
@@ -155,5 +179,36 @@ describe('guarded', () => {
     )
     await wrapped.handler(request(), fakeResponse().res)
     expect(ran).toBe(1)
+  })
+
+  it('declares the route required, so the newer carrier admits it and passes the Peer', () => {
+    const wrapped = guarded(contextWith(undefined), route(() => undefined))
+    expect(wrapped.auth).toBe('required')
+  })
+
+  it('runs the handler for a route the newer carrier admitted, without asking admit', async () => {
+    let ran = 0
+    const wrapped = guarded(
+      contextWith({
+        admit: () => {
+          throw new Error('cannot get property "connection.authentication" without inject')
+        },
+      }),
+      route(() => void (ran += 1)),
+    )
+    await wrapped.handler(request(), fakeResponse().res, { principal: {} })
+    expect(ran).toBe(1)
+  })
+
+  it('hands the handler the Peer the carrier admitted with', async () => {
+    const peer = { principal: { kind: 'owner' } }
+    let seen: unknown
+    const wrapped = guarded(contextWith(undefined), {
+      kind: 'exact',
+      path: '/x',
+      handler: (_req, _res, admitted) => void (seen = admitted),
+    })
+    await wrapped.handler(request(), fakeResponse().res, peer)
+    expect(seen).toBe(peer)
   })
 })
